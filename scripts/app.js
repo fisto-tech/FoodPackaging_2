@@ -200,25 +200,32 @@ function initCarousel() {
     const computedY = gsap.getProperty(card, "y");
     card.dataset.restY = computedY;
 
-    // Set them to fall from the top
+    // Set them to fall from the top of the layer
     gsap.set(card, { opacity: 0, y: -800, rotation: rot + 15 });
   });
 
   ScrollTrigger.create({
-    trigger: ".cards-section",
-    start: "top 80%",
+    trigger: "#cardsRow",
+    start: "top 85%",
     onEnter: () => {
       gsap.to(".card", {
         opacity: 1,
         y: (i, target) => parseFloat(target.dataset.restY) || 0,
         rotation: (i, target) => parseFloat(target.dataset.restRot) || 0,
-        duration: 1.5,
-        stagger: 0.1,
+        duration: 2.5,
+        stagger: 0.2,
         ease: "back.out(1.2)",
         onComplete: startFloating
       });
     },
-    once: true
+    onLeaveBack: () => {
+      // Reset cards so they fall again when scrolling down
+      gsap.killTweensOf(".card");
+      document.querySelectorAll(".card").forEach((card) => {
+        const rot = parseFloat(card.dataset.rot) || 0;
+        gsap.set(card, { opacity: 0, y: -800, rotation: rot + 15 });
+      });
+    }
   });
 
   // B. Continuous Float Animation
