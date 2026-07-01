@@ -102,30 +102,43 @@ function init() {
       pinSpacing: true,
     });
 
+    // Calculate exact scale to match static bag size
+    function getTargetScale() {
+      const staticBag = document.querySelector(".static-bag");
+      const bagHeight = staticBag.getBoundingClientRect().height;
+      const vFov = 35 * Math.PI / 180;
+      const visibleHeight = 2 * Math.tan(vFov / 2) * 150;
+      // Object base height is 60. Screen height maps to visibleHeight.
+      return (bagHeight / window.innerHeight) * (visibleHeight / 60);
+    }
+
     // Section 3 (Scale down to fit circle as it enters)
     gsap.to(object.scale, {
-      x: 0.7,
-      y: 0.7,
-      z: 0.7,
+      x: () => getTargetScale(),
+      y: () => getTargetScale(),
+      z: () => getTargetScale(),
       ease: "power1.inOut",
       scrollTrigger: {
         trigger: ".ellipse-bg-container",
         start: "top bottom",
         end: "center center",
-        scrub: true,
+        scrub: 1,
+        invalidateOnRefresh: true
       },
     });
 
-    // Crossfade to static image when centered
+    // Smooth crossfade while the section is pinned to eliminate any flash
     gsap.timeline({
       scrollTrigger: {
         trigger: ".ellipse-bg-container",
         start: "center center",
-        toggleActions: "play none none reverse"
+        end: "+=400",
+        pin: "#section3",
+        scrub: 1
       }
     })
-      .to(object.material, { opacity: 0, duration: 0.1 }, 0)
-      .to(".static-bag", { opacity: 1, duration: 0.1 }, 0);
+      .to(object.material, { opacity: 0, duration: 1 }, 0)
+      .to(".static-bag", { opacity: 1, duration: 1 }, 0);
 
 
 
@@ -301,7 +314,10 @@ function initCarousel() {
 // Initialize carousel once DOM is ready
 document.addEventListener("DOMContentLoaded", () => {
   initCarousel();
-  initVideoSequence();
+});
+
+window.addEventListener("load", () => {
+  setTimeout(initVideoSequence, 500); // Defer video sequence loading to keep main thread free
 });
 
 // IMAGE SEQUENCE ANIMATION (Section 5) ===================================
@@ -324,20 +340,29 @@ function initVideoSequence() {
   const currentFrame = (index) =>
     `images/Video-Frame/${(index + 1).toString().padStart(5, "0")}.webp`; // Adjust extension (e.g. .jpg or .png) and format
 
-  const images = [];
+  const images = new Array(frameCount);
   const seq = { frame: 0 };
 
-  // Preload frames
-  let loadedFrames = 0;
-  for (let i = 0; i < frameCount; i++) {
-    const img = new Image();
-    img.onload = () => {
-      loadedFrames++;
-      if (i === 0) render(); // initial draw
-    };
-    img.src = currentFrame(i);
-    images.push(img);
+  // Preload frames in batches to avoid network bottleneck and freezing
+  let currentLoadIndex = 0;
+  function loadBatch() {
+    const batchSize = 10;
+    for (let i = 0; i < batchSize; i++) {
+      if (currentLoadIndex >= frameCount) return;
+      let idx = currentLoadIndex;
+      const img = new Image();
+      img.onload = () => {
+        if (idx === 0) render(); // initial draw
+      };
+      img.src = currentFrame(idx);
+      images[idx] = img;
+      currentLoadIndex++;
+    }
+    if (currentLoadIndex < frameCount) {
+      setTimeout(loadBatch, 50);
+    }
   }
+  loadBatch();
 
   gsap.to(seq, {
     frame: frameCount - 1,
